@@ -1,170 +1,239 @@
-# Vector Valley - Starter Kit Aljabar Linear (Bab 3)
+# Vector Valley — Garden Adventure
 
-Proyek pembelajaran berbasis proyek (*Project-Based Learning*) menggunakan game RPG bergaya Game Boy Advance ($240 \times 160$ piksel) yang berjalan di peramban dengan **Rust + WebAssembly (WASM)** dan menggunakan **Axum + SQLite** di sisi server.
+> **Explore the garden. Dodge the cats. Find the cheese.**  
+> Petualangan pixel art yang menghidupkan konsep Aljabar Linear melalui permainan interaktif.
 
-Mahasiswa bertugas mengimplementasikan fondasi matematika **Bab 3: Ruang Vektor Euclidean** (*Elementary Linear Algebra* - Howard Anton), memodifikasi mekanik game berbasis vektor, serta memperbarui skema basis data SQLite untuk menyimpan progres permainan.
+![Rust](https://img.shields.io/badge/Rust-Game%20Engine-orange?logo=rust)
+![WebAssembly](https://img.shields.io/badge/WebAssembly-WASM-654FF0?logo=webassembly)
+![Axum](https://img.shields.io/badge/Axum-Backend-333333)
+![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite)
+![Pixel Art](https://img.shields.io/badge/Style-Pixel%20Art-65854C)
 
-| Atribut | Keterangan |
-| :--- | :--- |
-| **Mata Kuliah** | Aljabar Linear (Praktikum) / *Linear Algebra (Practicum)* |
-| **Kode / SKS / Sifat** | `25TI2103` • 1 SKS • Wajib • Semester III (Kelompok: Multimedia) |
-| **Bentuk & Metode** | Tutorial, Praktik • *Problem-Based Learning, Project-Based Learning* |
-| **Media** | Luring atau daring (pengembangan lokal dengan Cargo dan `rust-analyzer`) |
-| **Program Studi / Jurusan** | Sarjana Terapan (D4) Teknik Informatika - Teknik Komputer & Informatika |
-| **Penyusun** | Muhammad Rizqi Sholahuddin |
-| **Repositori Starter (GitHub)** | **[`kyeiki/25ti2103-alin`](https://github.com/kyeiki/25ti2103-alin.git)** (branch `main`) |
-| **Pengumpulan & Penilaian** | **Microsoft Teams (Assignments - LMS Kampus)** |
+## Tentang Proyek
 
----
+Vector Valley — Garden Adventure merupakan pengembangan starter kit praktikum Aljabar Linear Bab 3 menjadi game petualangan bertema kebun. Pemain mengendalikan seekor tikus untuk mencari keju, melewati lantai es dan zona angin, serta menghindari dua kucing penjaga. Game menggabungkan matematika vektor Euclidean, rendering pixel art bergaya GBA, WebAssembly, dan penyimpanan progres berbasis SQLite.
 
-## 1. Prasyarat dan Perangkat Lunak yang Diperlukan
+| Informasi | Keterangan |
+|---|---|
+| Mata kuliah | Aljabar Linear (Praktikum) — 25TI2103 |
+| Materi | Bab 3: Ruang Vektor Euclidean — Howard Anton |
+| Kelas / kelompok | 2B / B7 — Konco Konco Adudu |
+| Program studi | D4 Teknik Informatika, Politeknik Negeri Bandung |
+| Starter kit | [kyeiki/25ti2103-alin](https://github.com/kyeiki/25ti2103-alin) |
+| Penyusun starter kit | Muhammad Rizqi Sholahuddin |
 
-Pasang perangkat lunak berikut sebelum mulai. Petunjuk untuk Windows, macOS, dan Linux tersedia di [panduan instalasi](docs/PANDUAN_INSTALASI.md).
+## Fitur Gameplay & Desain
 
-### Perangkat Lunak Wajib
-1. **C/C++ Build Tools** *(untuk menautkan program Rust dan mengompilasi SQLite dengan fitur `bundled`)*:
-   - **Windows:** [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (centang beban kerja **"Desktop development with C++"**).
-   - **macOS:** Xcode Command Line Tools (`xcode-select --install`).
-   - **Linux (Ubuntu/Debian):** `sudo apt update && sudo apt install -y build-essential pkg-config curl`.
-2. **Rust & Cargo:** Unduh melalui [rustup.rs](https://rustup.rs/) (`rustup-init.exe` di Windows, atau skrip `curl` di macOS/Linux).
-3. **Target WebAssembly (`wasm32-unknown-unknown`):**
-   ```bash
-   rustup target add wasm32-unknown-unknown
-   ```
-4. **`wasm-pack`:** Unduh installer (`wasm-pack-init.exe` untuk Windows atau skrip `init.sh` untuk macOS dan Linux) dari [wasm-bindgen.github.io/wasm-pack/installer/](https://wasm-bindgen.github.io/wasm-pack/installer/), atau pasang melalui Cargo dengan perintah berikut.
-   ```bash
-   cargo install wasm-pack
-   ```
-5. **Git:** Unduh di [git-scm.com/downloads](https://git-scm.com/downloads) untuk `git clone https://github.com/kyeiki/25ti2103-alin.git` (pengumpulan tugas & penilaian dilakukan melalui **Microsoft Teams**, bukan GitHub Classroom).
-6. **Peramban modern** (Chrome, Edge, Firefox, atau Safari) dan **koneksi internet saat kompilasi pertama** agar crate Rust dan `wasm-opt` dapat diunduh secara otomatis.
+| Fitur | Deskripsi |
+|---|---|
+| Karakter tikus | Sprite pixel art 16×16 dengan tampilan arah hadap. |
+| Pencarian keju | Pemain menjelajahi kebun; HUD memberi notifikasi ketika mendekati keju. |
+| Dua kucing penjaga | Kucing patroli bergerak bolak-balik dan kucing kedua menjaga area dengan sudut pandang berbeda. |
+| Lantai es | Momentum dipertahankan saat input dilepas; perubahan arah berlangsung bertahap. |
+| Wind Zone | Zona angin memberi dorongan tambahan ke arah kanan. |
+| Sliding collision | Karakter meluncur mengikuti permukaan dinding tanpa menembusnya. |
+| Line-of-Sight | Deteksi berdasarkan jarak dan sudut pandang; pemain yang tertangkap kembali ke titik awal. |
+| Visualisasi vektor | Garis arah dan area pandang dapat ditampilkan atau disembunyikan. |
+| Peta kebun | Latar PPM, sprite berpalet warna, arena 18×12 tile dan kamera pada framebuffer 240×160 piksel. |
+| Kontrol interaktif | Tombol jeda, HUD koordinat, status permainan, serta D-pad virtual. |
+| Persistensi | Login dan Save & Load posisi melalui API; frontend mendukung statistik `distance_walked` jika dikirim backend. |
 
-### Disarankan / Opsional
-- **Visual Studio Code** ([code.visualstudio.com](https://code.visualstudio.com/)) + ekstensi **`rust-analyzer`** (untuk pelengkapan otomatis dan pemeriksaan kesalahan pada kode Rust).
-- **DB Browser for SQLite** ([sqlitebrowser.org/dl](https://sqlitebrowser.org/dl/)) atau ekstensi **SQLite Viewer** di VS Code untuk memeriksa isi berkas `server/game.db`.
-- SQLite dikompilasi bersama server melalui fitur `bundled` di `server/Cargo.toml`. Node.js tidak diperlukan.
+## Pengembangan Visual dan Antarmuka
 
----
+- Latar kebun menggunakan aset PPM yang dirender melalui framebuffer berukuran 240×160 piksel.
+- Sprite berbasis palet warna lokal, dengan variasi arah hadap dan animasi kucing berjalan.
+- Kamera mengikuti posisi pemain pada dunia yang lebih besar dari viewport.
+- Efek tertangkap berupa karakter membeku dan berkedip sebelum kembali ke titik awal.
+- Panel permainan bertema hijau dan krem, dengan HUD koordinat, status deteksi, status medan dan petunjuk penemuan keju.
+- Tombol visualisasi vektor dan jeda/lanjut, serta kontrol arah virtual untuk perangkat layar sentuh.
 
-## 2. Struktur Proyek
+## Kontrol
+
+| Tombol | Aksi |
+|---|---|
+| W / Panah atas | Atas |
+| A / Panah kiri | Kiri |
+| S / Panah bawah | Bawah |
+| D / Panah kanan | Kanan |
+| V | Tampilkan/sembunyikan visualisasi vektor |
+| P | Jeda/lanjutkan permainan |
+| D-pad virtual | Kontrol arah pada perangkat layar sentuh |
+| Simpan ke SQLite | Simpan progres permainan |
+
+## Implementasi Aljabar Linear
+
+Enam fungsi utama berada di `game_wasm/src/linalg.rs`.
+
+| Fungsi | Konsep | Penerapan |
+|---|---|---|
+| `dot()` | Hasil kali titik | Sudut pandang NPC |
+| `norm()` | Panjang vektor Euclidean | Jarak pemain dan kecepatan |
+| `normalize()` | Vektor satuan | Arah gerak dengan kecepatan konsisten |
+| `project_onto()` | Proyeksi ortogonal | Komponen kecepatan normal dinding |
+| `slide_along_wall()` | Pengurangan proyeksi | Gerak sejajar dinding |
+| `trainer_can_see()` | Norma dan dot product | Deteksi pemain dalam FOV |
+
+Rumus utama:
+
+- Dot product: $u \cdot v = u_xv_x + u_yv_y$
+- Norma: $\|v\| = \sqrt{v_x^2+v_y^2}$
+- Normalisasi: $\hat{v}=v/\|v\|$; gunakan vektor nol jika norma kurang dari $10^{-6}$.
+- Proyeksi: $\operatorname{proj}_a(v)=\frac{v\cdot a}{a\cdot a}a$; guard penyebut kurang dari $10^{-12}$.
+- Sliding: $v_{slide}=v-\operatorname{proj}_n(v)$.
+
+## Tantangan Modifikasi Vektor
+
+Keempat opsi berikut terdapat pada source UI Kebun yang dikembangkan:
+
+| Opsi | Implementasi |
+|---|---|
+| 1 — Wind Zone | Penambahan vektor angin $w=(0.8,0)$ pada kecepatan pemain di tile 3. |
+| 2 — NPC Trainer Patroli | Kucing bergerak antara (152, 96) dan (208, 96) dengan normalisasi vektor selisih dan laju 0.45. |
+| 3 — Custom Map & Obstacle | Arena 18×12 tile dengan es, dinding, zona angin, serta dua penjaga dengan FOV 60° dan 90° (jangkauan 72 dan 64 piksel). |
+| 4 — Visualisasi Vektor / Sprite | Sprite tikus, kucing dan keju, latar kebun serta visualisasi arah dan FOV yang dapat diaktifkan/dinonaktifkan. |
+
+Interpolasi kecepatan pada lantai es menggunakan $v_{baru}=v+0.1(v_{target}-v)$ saat terdapat input. Deteksi penjaga menggunakan syarat jarak dan dot product antara vektor arah ternormalisasi.
+
+### Pengembangan tambahan berbasis vektor
+
+Empat opsi di atas merupakan kategori resmi tantangan jobsheet. Di luar kategori tersebut, terdapat beberapa penerapan dan pengembangan pendukung:
+
+| Fitur tambahan | Penerapan |
+|---|---|
+| Momentum lantai es | Interpolasi vektor kecepatan dan pemeliharaan momentum tanpa input. |
+| Sliding collision | Proyeksi ortogonal untuk mempertahankan gerak sejajar dinding. |
+| Deteksi dua penjaga | Norma Euclidean dan dot product untuk menentukan jarak serta sudut pandang. |
+| Indikator jarak menuju keju | Norma vektor selisih antara posisi pemain dan posisi keju. |
+| HUD kecepatan dan medan | Informasi posisi, komponen kecepatan, kelajuan, serta kondisi medan. |
+| Kamera mengikuti pemain | Penyesuaian koordinat dunia terhadap viewport 240×160 piksel. |
+| Respawn dan efek tertangkap | Pemain berkedip sebelum kembali ke posisi awal (32, 112). |
+| Statistik jarak tempuh | Akumulasi panjang perpindahan pemain pada frontend jika backend mendukung `distance_walked`. |
+| Kontrol visual interaktif | Pengaturan tampilan vektor dan FOV, jeda/lanjut, serta D-pad virtual. |
+
+Momentum es, sliding collision, dan deteksi dasar merupakan mekanisme starter yang didukung oleh implementasi fungsi matematika; fitur lainnya memperluas pengalaman permainan pada source UI Kebun.
+
+## Teknologi & Arsitektur
+
+```mermaid
+flowchart LR
+    A[Input pemain / HTML Canvas] --> B[Rust + WebAssembly]
+    B --> C[Operasi vektor dan game engine]
+    C --> A
+    A -->|Login / Save| D[Axum REST API]
+    D <--> E[(SQLite game.db)]
+```
+
+Rust menangani logika permainan dan rendering framebuffer, WebAssembly menjalankannya di browser, HTML/CSS/JavaScript menyediakan antarmuka, sedangkan Axum dan SQLite menangani autentikasi dan penyimpanan progres.
+
+## Struktur Proyek
 
 ```text
-25ti2103-alin/
-├── migrations/
-│   └── 01_init.sql           # Skema SQLite awal (buat 02_xxx.sql untuk pembaruan)
 ├── game_wasm/
 │   ├── Cargo.toml
 │   └── src/
-│       ├── linalg.rs         # [AREA KERJA UTAMA] Implementasi dan uji unit Bab 3
-│       └── lib.rs            # Engine GBA 240x160 (boleh dimodifikasi untuk tantangan)
+│       ├── linalg.rs       # Operasi vektor dan unit test
+│       ├── lib.rs          # Game engine dan modifikasi gameplay
+│       ├── art.rs          # Sprite dan aset visual
+│       └── art/
+│           └── kebun.ppm   # Latar kebun
+├── migrations/
+│   ├── 01_init.sql
+│   └── 02_add_stats.sql    # Migrasi statistik pemain
+├── public/
+│   ├── index.html          # UI, HUD, kontrol, API client
+│   └── pkg/                # Hasil build WASM
 ├── server/
 │   ├── Cargo.toml
-│   └── src/
-│       └── main.rs           # Backend Axum + koneksi SQLite (game.db)
-├── public/
-│   └── index.html            # Tampilan GBA responsif (Laptop & HP)
-└── docs/
-    ├── PANDUAN_INSTALASI.md           # Panduan instalasi (Windows, macOS, Linux)
-    └── JOBSHEET_BAB3_VECTOR_VALLEY.docx  # Lembar kerja mahasiswa (kode, tangkapan layar, dan analisis)
+│   ├── src/main.rs         # Backend Axum
+│   └── game.db             # Database lokal hasil pengujian
+├── docs/                   # Panduan dan jobsheet
+└── README.md
 ```
 
----
+## Cara Menjalankan
 
-## 3. Alur Kerja & Cara Menjalankan
+### Prasyarat
 
-### Langkah 0: Klon Starter Kit dari GitHub
+- Rust dan Cargo, Git, browser modern, serta C/C++ Build Tools sesuai sistem operasi.
+- Target WebAssembly dan wasm-pack.
+- Panduan tambahan: [PANDUAN_INSTALASI.md](docs/PANDUAN_INSTALASI.md).
 
 ```bash
-git clone https://github.com/kyeiki/25ti2103-alin.git
-cd 25ti2103-alin
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack
 ```
 
-### Langkah 1: Implementasikan dan Uji Fungsi Vektor (`cargo test`)
+### 1. Clone repository kelompok
 
-Buka `game_wasm/src/linalg.rs` dan lengkapi seluruh fungsi bertanda `todo!()`. Jalankan perintah berikut untuk menguji implementasimu.
+```bash
+git clone https://github.com/alfnaazzh/tubes-alin-034-035-060.git
+cd tubes-alin-034-035-060
+```
+
+Jika menggunakan ZIP pengumpulan, ekstrak dan buka terminal di root proyek sebagai pengganti langkah clone.
+
+### 2. Jalankan unit test
 
 ```bash
 cd game_wasm
 cargo test
 ```
 
-Pastikan seluruh uji unit berstatus **`ok`** sebelum melanjutkan.
+Target pengujian: `test result: ok. 3 passed; 0 failed` dengan blok unit test asli.
 
-### Langkah 2: Kompilasi ke WebAssembly
-
-Kompilasi kode Rust ke folder `public/pkg`:
+### 3. Build WebAssembly
 
 ```bash
 wasm-pack build --target web --out-dir ../public/pkg
 ```
 
-*(Ulangi perintah ini setiap kali kamu mengubah kode di dalam folder `game_wasm/`).*
+Ulangi build setiap kali kode Rust atau aset yang disertakan dalam WASM berubah.
 
-### Langkah 3: Jalankan Server dengan SQLite
+### 4. Jalankan server
 
 ```bash
 cd ../server
 cargo run
 ```
 
-Buka **`http://localhost:3000`** di peramban laptop. Untuk mencoba tombol arah virtual di ponsel, akses alamat IP lokal laptop dari jaringan Wi-Fi yang sama.
+Buka **[http://localhost:3000](http://localhost:3000)**, login menggunakan akun uji, dan mulai bermain. Untuk menghentikan server, tekan `Ctrl+C`.
 
-Isi nama pengguna dan kata sandi akun uji, misalnya `uji-vector` dan `Vector-Uji-2026!`. Kedua kolom wajib diisi. SQLite menyimpan hash kata sandi yang dihasilkan dengan Argon2id. Klik **Simpan ke SQLite**, nyalakan ulang server, lalu login kembali dengan kredensial yang sama untuk memulai sesi baru dan memuat posisi terakhir.
+## Penyimpanan Progres
 
----
+Frontend menggunakan `/api/login` dan `/api/save` untuk memuat dan menyimpan posisi. Dukungan jarak tempuh pada HUD dan payload penyimpanan aktif ketika respons backend menyediakan `distance_walked` berupa angka. Database final harus menyertakan migrasi statistik, akun uji, dan progres pemain; gunakan akun uji khusus, bukan kredensial pribadi. Starter kit menggunakan hash password Argon2id.
 
-## 4. Daftar Tugas Wajib (Sprint 1 - Bab 3)
+## Pengujian
 
-### Bagian A: Implementasi Vektor (`game_wasm/src/linalg.rs`)
+| Pengujian | Kriteria keberhasilan |
+|---|---|
+| `test_dot_and_norm` | Dot product, norma dan normalisasi nol benar |
+| `test_projection_and_slide` | Proyeksi dan sliding benar, termasuk vektor nol |
+| `test_trainer_los` | Deteksi jarak dan FOV sesuai kasus uji |
+| Gameplay | Sliding, es, angin, patroli, visualisasi dan respawn bekerja |
+| Persistensi | Posisi dan statistik kembali setelah save, restart dan login ulang |
 
-Lengkapi enam fungsi berikut sesuai materi Bab 3 buku Howard Anton:
+Log server yang tersedia menunjukkan kompilasi berhasil dan server aktif pada `http://localhost:3000`. Kode `STATUS_CONTROL_C_EXIT` setelah `Ctrl+C` menunjukkan penghentian proses secara manual, bukan kegagalan kompilasi. Jalankan kembali seluruh pengujian pada versi terintegrasi sebelum pengumpulan.
 
-1. `Vec2::dot` - Menghitung hasil kali titik (*dot product*) $\mathbf{u} \cdot \mathbf{v}$.
-2. `Vec2::norm` - Menghitung norma Euclidean $\|\mathbf{v}\|$.
-3. `Vec2::normalize` - Menghasilkan vektor satuan $\frac{\mathbf{v}}{\|\mathbf{v}\|}$ (kembalikan `(0, 0)` jika norma vektor $< 10^{-6}$).
-4. `Vec2::project_onto` - Menghitung proyeksi ortogonal $\text{proj}_{\mathbf{a}}\mathbf{u} = \frac{\mathbf{u} \cdot \mathbf{a}}{\|\mathbf{a}\|^2}\mathbf{a}$.
-5. `Vec2::slide_along_wall` - Menghitung vektor kecepatan sejajar dinding dengan mengurangi komponen yang sejajar dengan vektor normal dinding ($\mathbf{v} - \text{proj}_{\mathbf{n}}\mathbf{v}$).
-6. `trainer_can_see` - Menentukan apakah pemain berada dalam jangkauan dan sudut pandang Trainer. Gunakan norma vektor untuk jarak dan hasil kali titik untuk memperoleh $\cos\theta$.
+## Tim Pengembang — B7 Konco Konco Adudu
 
-Di lantai es (tile 2), pemain mempertahankan kecepatan saat tombol arah dilepas. Saat tombol arah ditekan, kecepatan diinterpolasi menuju nilai target.
+| Nama | Kontribusi utama |
+|---|---|
+| Alfina Azizah Anggrhaeni | Migrasi SQLite, backend dan persistensi. |
+| Alia Ardani | Implementasi vektor Euclidean, unit test, build WASM, pengujian gameplay awal, kontribusi pada aset visual dan antarmuka game. |
+| Nazwa Rizqika Azzahra | Modifikasi kreatif berbasis vektor dan pengembangan visual gameplay. |
 
-### Bagian B: Pembaruan Skema SQLite (`migrations/` & `server/`)
+## Kesimpulan Modifikasi Vektor
 
-1. Buat berkas migrasi baru `migrations/02_add_stats.sql` untuk menambahkan minimal **1 kolom baru** di tabel `player_saves` (contoh: `spotted_count INTEGER DEFAULT 0` untuk mencatat berapa kali pemain terdeteksi oleh Trainer, atau `distance_walked REAL DEFAULT 0.0`).
-2. Perbarui `server/src/main.rs` dan `public/index.html` agar nilai kolom baru ikut disimpan saat tombol **Simpan ke SQLite** ditekan dan dimuat kembali saat pengguna login kembali.
-
----
-
-## 5. Tantangan Modifikasi Vektor (Pilih Minimal 1)
-
-Modifikasi `game_wasm/src/lib.rs` (dan/atau `public/index.html`) dengan menambahkan minimal **satu** fitur gameplay baru berbasis konsep vektor:
-
-* **Opsi 1 - Wind Zone / Arus Sungai:** Tambahkan *tile* baru (`3`) pada `MAP` yang memberikan vektor gaya dorong konstan $\mathbf{w} = (w_x, w_y)$ ke kecepatan pemain setiap frame.
-* **Opsi 2 - NPC Trainer Patroli:** Buat NPC Trainer bergerak bolak-balik antara dua posisi $\mathbf{p}_1$ dan $\mathbf{p}_2$, lalu perbarui `trainer_dir` secara dinamis mengikuti vektor satuan arah geraknya.
-* **Opsi 3 - Custom Map & Obstacle:** Rancang ulang `MAP` menjadi puzzle lantai es (momentum dan interpolasi kecepatan) yang memuat rintangan dinding (proyeksi ortogonal) dan minimal dua NPC Trainer yang memiliki sudut pandang berbeda.
-* **Opsi 4 - Visualisasi Vektor / Sprite AI (Bonus):** Ganti kotak warna dengan *spritesheet* 16×16 yang dibuat dengan AI, atau gambar garis vektor arah hadap Trainer langsung di *framebuffer*.
+Vector Valley dikembangkan menjadi petualangan kebun dengan zona angin, kucing patroli, peta rintangan khusus, dan visualisasi vektor melalui sprite pixel art. Zona angin menggunakan penjumlahan vektor gaya, sedangkan pergerakan kucing patroli menerapkan vektor selisih dan normalisasi arah. Lantai es memanfaatkan interpolasi kecepatan dan dinding menggunakan proyeksi ortogonal, sementara deteksi dua penjaga menggunakan norma Euclidean serta dot product. Pengujian awal mendokumentasikan sliding, momentum es, Line-of-Sight dan pemulihan posisi melalui SQLite, sedangkan seluruh fitur tambahan perlu diuji kembali pada versi terintegrasi.
 
 ---
 
-## 6. Rubrik Penilaian (Microsoft Teams)
+```text
+ /\_/\ 
+( ^.^ )
+ > ^ <
+```
 
-Penilaian dilakukan melalui **Microsoft Teams (Assignments)** berdasarkan 4 komponen berikut:
+**Vector Valley — Garden Adventure** · B7 Konco Konco Adudu · Aljabar Linear 2026
 
-| Kriteria | Bobot | Indikator Penilaian |
-| --- | --- | --- |
-| **Kebenaran Matematika (`linalg.rs`)** | **40%** | Seluruh uji unit lulus saat `cargo test` dijalankan dengan kode pengujian asli. Rumus sesuai dengan Bab 3 buku Howard Anton. |
-| **Fungsionalitas Game (WASM)** | **20%** | Game berhasil dikompilasi ke WASM, karakter bergerak mulus dan meluncur di lantai es, serta tanda `!` muncul saat Trainer mendeteksi pemain. |
-| **Pembaruan dan Persistensi SQLite** | **20%** | Berkas migrasi baru valid. Hash kata sandi dan nilai kolom baru tersimpan di `game.db`. Progres dapat dimuat setelah server dinyalakan ulang dan pengguna login kembali. |
-| **Modifikasi Kreatif Berbasis Vektor** | **20%** | Minimal satu modifikasi berfungsi dan konsep vektornya dijelaskan di `README.md` serta lembar kerja mahasiswa. |
-
----
-
-## 7. Ketentuan Pengumpulan (Microsoft Teams)
-
-Pengumpulan dan penilaian tugas dilakukan melalui **Microsoft Teams (tab Assignments)** *(tidak menggunakan GitHub Classroom ataupun Pull Request ke repositori kelas)*.
-
-Unggah hasil pekerjaanmu pada penugasan di **Microsoft Teams** dengan menyertakan:
-
-1. **Arsip proyek kode sumber** (`.zip` berisi `game_wasm/`, `server/`, `public/`, `migrations/`, dan `README.md`). **Kecualikan folder `game_wasm/target/` dan `server/target/`** agar arsip lebih kecil. *(Opsional: kamu boleh mencantumkan tautan repositori GitHub pribadimu di catatan pengumpulan MS Teams atau Jobsheet jika menyimpan arsip kode di GitHub.)*
-2. **Berkas `server/game.db`** hasil pengujianmu sendiri di dalam paket pengumpulan (berisi minimal satu akun dengan nama atau NIM-mu, serta kolom baru hasil migrasi SQLite). *(Catatan: apabila kamu juga meng-commit ke Git pribadi, file `.db` ada di `.gitignore`, sehingga perlu ditambahkan eksplisit dengan `git add -f server/game.db`.)*
-3. **Penjelasan singkat (3-5 kalimat)** di bagian bawah `README.md` (dan pada Isian 5.1 di Jobsheet) mengenai **modifikasi vektor** yang kamu buat.
-4. **Berkas [`docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx`](docs/JOBSHEET_BAB3_VECTOR_VALLEY.docx)** yang telah diisi lengkap (potongan kode, tangkapan layar yang menunjukkan terminal, peramban, dan isi `game.db`, serta jawaban analisis).
+*Mathematics in motion, one vector at a time.*
