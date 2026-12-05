@@ -11,7 +11,13 @@ const BTN_DOWN: u8 = 1 << 1;
 const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
 
-// 0 = Rumput, 1 = Dinding, 2 = Lantai Es
+// Wind Zone - Opsi 1 Modifikasi Berbasis Vektor
+const WIND_TILE: u8 = 3;
+const WIND_FORCE_X: f32 = 0.8;
+const WIND_FORCE_Y: f32 = 0.0;
+
+
+// 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Wind Zone
 const MAP: [[u8; 15]; 10] = [
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
@@ -19,8 +25,8 @@ const MAP: [[u8; 15]; 10] = [
     [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 1, 1, 0, 0, 1],
     [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 3, 3, 3, 3, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 1, 1, 3, 3, 3, 3, 0, 0, 0, 0, 0, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
@@ -106,6 +112,13 @@ impl GameEngine {
             self.player_vel = input.normalize().scale(1.5);
         }
 
+        // Wind Zone: penjumlahan vektor kecepatan dan dorongan angin
+        // v_baru = v_pemain + w
+        if tile == WIND_TILE {
+            let wind = Vec2::new(WIND_FORCE_X, WIND_FORCE_Y);
+            self.player_vel = self.player_vel.add(wind);
+        }
+
         let mut next = self.player_pos.add(self.player_vel);
         if self.hits_wall(next.x, self.player_pos.y) {
             self.player_vel = self.player_vel.slide_along_wall(Vec2::new(1.0, 0.0));
@@ -160,19 +173,45 @@ impl GameEngine {
         }
     }
 
+
     fn render(&mut self) {
         for ty in 0..10 {
             for tx in 0..15 {
-                let c = match MAP[ty][tx] {
+                let tile = MAP[ty][tx];
+
+                let c = match tile {
                     1 => [45, 90, 55, 255],
                     2 => [165, 225, 250, 255],
+                    WIND_TILE => [80, 200, 180, 255],
                     _ => [130, 200, 100, 255],
                 };
-                self.draw_rect(tx as i32 * 16, ty as i32 * 16, 16, 16, c);
+
+                let px = tx as i32 * 16;
+                let py = ty as i32 * 16;
+
+                self.draw_rect(px, py, 16, 16, c);
+
+                // Visualisasi arah dorongan Wind Zone
+                if tile == WIND_TILE {
+                    let arrow_color = [22, 105, 95, 255];
+
+                    // Batang panah
+                    self.draw_rect(px + 3, py + 7, 10, 2, arrow_color);
+
+                    // Kepala panah bagian atas
+                    self.draw_rect(px + 9, py + 4, 2, 2, arrow_color);
+                    self.draw_rect(px + 11, py + 6, 2, 2, arrow_color);
+
+                    // Kepala panah bagian bawah
+                    self.draw_rect(px + 11, py + 8, 2, 2, arrow_color);
+                    self.draw_rect(px + 9, py + 10, 2, 2, arrow_color);
+                }
             }
         }
+
         let (tx, ty) = (self.trainer_pos.x as i32, self.trainer_pos.y as i32);
         self.draw_rect(tx + 2, ty + 2, 12, 12, [40, 80, 220, 255]);
+
         // Indikator arah hadap Trainer
         let face_x = tx + 7 + (self.trainer_dir.x * 4.0) as i32;
         let face_y = ty + 7 + (self.trainer_dir.y * 4.0) as i32;
@@ -182,6 +221,7 @@ impl GameEngine {
             self.draw_rect(tx + 6, ty - 12, 4, 8, [255, 50, 50, 255]);
             self.draw_rect(tx + 6, ty - 2, 4, 2, [255, 50, 50, 255]);
         }
+
         self.draw_rect(
             self.player_pos.x as i32 + 2,
             self.player_pos.y as i32 + 2,
