@@ -52,29 +52,60 @@ impl Vec2 {
     /// TUGAS 4 (Bab 3.3): Proyeksikan vektor `u` (`self`) secara ortogonal pada vektor `a`.
     /// Rumus `proj_a(u) = ((u . a) / (a . a)) * a`
     /// Kembalikan `(0, 0)` jika `a . a` kurang dari `1e-12` untuk menghindari pembagian dengan nol.
-    pub fn project_onto(self, _a: Vec2) -> Vec2 {
-        todo!("Implementasikan proyeksi ortogonal")
+    pub fn project_onto(self, a: Vec2) -> Vec2 {
+        let denominator = a.dot(a);
+
+        // Mencegah pembagian dengan nol atau nilai sangat kecil.
+        if denominator < 1e-12 {
+            return Vec2::new(0.0, 0.0);
+        }
+        let scalar = self.dot(a) / denominator;
+        a.scale(scalar)
     }
 
     /// TUGAS 5 (Bab 3.3): Hitung kecepatan luncur dengan mengurangi komponen yang sejajar dengan vektor normal dinding.
     /// Rumus `v_slide = v - proj_normal(v)`
-    pub fn slide_along_wall(self, _wall_normal: Vec2) -> Vec2 {
-        todo!("Implementasikan komponen ortogonal terhadap normal dinding")
+    pub fn slide_along_wall(self, wall_normal: Vec2) -> Vec2 {
+        let projection = self.project_onto(wall_normal);
+        self.sub(projection)
     }
 }
 
-/// TUGAS 6 (Bab 3.2): Deteksi pemain dalam jangkauan dan sudut pandang Trainer.
-/// Kembalikan `true` jika jarak ke pemain tidak melebihi `range` dan sudut antara arah
-/// hadap Trainer dan arah ke pemain tidak melebihi `fov_degrees / 2`.
+/// TUGAS 6 (Bab 3.2): Deteksi pemain berdasarkan
+/// jarak Euclidean dan sudut pandang Trainer.
 pub fn trainer_can_see(
-    _trainer_pos: Vec2,
-    _trainer_dir: Vec2,
-    _player_pos: Vec2,
-    _range: f32,
-    _fov_degrees: f32,
+    trainer_pos: Vec2,
+    trainer_dir: Vec2,
+    player_pos: Vec2,
+    range: f32,
+    fov_degrees: f32,
 ) -> bool {
-    let _ = PI; // Gunakan (fov_degrees * 0.5 * PI / 180.0).cos()
-    todo!("Implementasikan deteksi jarak (Norm) dan sudut pandang (Dot Product)")
+    // 1. Vektor dari posisi Trainer menuju pemain.
+    let to_player = player_pos.sub(trainer_pos);
+
+    // 2. Menghitung jarak Euclidean.
+    let distance = to_player.norm();
+
+    // 3. Pemain berada di luar jangkauan.
+    if distance > range {
+        return false;
+    }
+
+    // 4. Pemain berada sangat dekat dengan Trainer.
+    if distance < 1e-6 {
+        return true;
+    }
+
+    // 5. Normalisasi kedua vektor arah.
+    let direction_to_player = to_player.normalize();
+    let facing_direction = trainer_dir.normalize();
+
+    // 6. Menghitung ambang sudut pandang.
+    let half_fov_rad = fov_degrees * 0.5 * PI / 180.0;
+    let cos_threshold = half_fov_rad.cos();
+
+    // 7. Membandingkan dot product dengan ambang.
+    facing_direction.dot(direction_to_player) >= cos_threshold
 }
 
 // ==========================================
