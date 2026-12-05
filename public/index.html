@@ -71,9 +71,8 @@
     let engine = null;
     let animId = null;
     let mask = 0;
-
-    // Menyimpan akumulasi total jarak tempuh pemain.
-    let distanceWalked = 0.0;
+    let distance = 0;
+    let hasDistance = false;
 
     const keys = {
       ArrowUp: 1, KeyW: 1,
@@ -142,9 +141,8 @@
 
         const wasm = await wasmMod.default();
         engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
-
-        // Memulihkan total jarak tempuh dari database SQLite.
-        distanceWalked = Number(data.distance_walked ?? 0.0);
+        hasDistance = Number.isFinite(data.distance_walked);
+        distance = hasDistance ? data.distance_walked : 0;
         const userId = data.user_id;
         upassInput.value = '';
         saveMsgEl.textContent = '';
@@ -157,34 +155,23 @@
 
         function loop() {
           try {
-            // Mengambil koordinat pemain sebelum bergerak.
-            const oldX = engine.get_pos_x();
-            const oldY = engine.get_pos_y();
-
-            // Memperbarui posisi pemain melalui WASM.
+            // Engine Kebun memiliki cheese_distance dan mekanisme respawn.
+            const hasRespawn = typeof engine.cheese_distance === 'function'
+              && typeof engine.is_spotted === 'function';
+            const deadBefore = hasRespawn && engine.is_spotted();
+            const x = engine.get_pos_x(), y = engine.get_pos_y();
             engine.set_input(mask);
             engine.update();
-
-            // Menghitung komponen vektor perpindahan.
-            const deltaX = engine.get_pos_x() - oldX;
-            const deltaY = engine.get_pos_y() - oldY;
-
-            // Menghitung norma Euclidean vektor perpindahan.
-            const frameDistance = Math.hypot(deltaX, deltaY);
-
-            // Mengakumulasikan jarak tempuh yang valid.
-            if (Number.isFinite(frameDistance)) {
-                distanceWalked += frameDistance;
+            const isRespawn = deadBefore && !engine.is_spotted();
+            if (!isRespawn) {
+              const frameDistance = Math.hypot(engine.get_pos_x() - x, engine.get_pos_y() - y);
+              if (Number.isFinite(frameDistance)) distance += frameDistance;
             }
             const px = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), 240 * 160 * 4);
             ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
-            // Menyiapkan informasi posisi dan statistik pemain.
             const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
-            const distanceText = distanceWalked.toFixed(2);
-
-            // Menampilkan informasi pemain pada topbar.
-            statusEl.textContent =
-                `ID pengguna: ${userId} | Posisi: ${posText} | Jarak tempuh: ${distanceText} px`;
+            statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText}`
+              + (hasDistance ? ` | Jarak: ${distance.toFixed(2)} px` : '');
             hudEl.style.color = engine.is_spotted() ? '#f7768e' : '#a9b1d6';
             hudEl.textContent = engine.is_spotted()
               ? '⚠️ TERDETEKSI OLEH TRAINER! (Bab 3.2, hasil kali titik)'
@@ -192,7 +179,7 @@
             animId = requestAnimationFrame(loop);
           } catch (err) {
             hudEl.style.color = '#f7768e';
-            hudEl.textContent = 'Eksekusi WASM terhenti. Periksa konsol peramban dan jalankan cargo test untuk memeriksa fungsi todo!() di game_wasm/src/linalg.rs.';
+            hudEl.textContent = `Eksekusi game terhenti: ${err.message}. Periksa Console (F12).`;
             console.error(err);
             if (animId) cancelAnimationFrame(animId);
           }
@@ -209,18 +196,26 @@
 
     saveBtn.addEventListener('click', async () => {
       if (!engine || saveBtn.disabled) return;
+      if (typeof engine.cheese_distance === 'function'
+          && typeof engine.is_spotted === 'function' && engine.is_spotted()) {
+        saveMsgEl.textContent = 'Tunggu tikus kembali ke awal.';
+        return;
+      }
+      if (!hasDistance) {
+        saveMsgEl.textContent = 'Statistik jarak tidak tersedia. Silakan login ulang.';
+        return;
+      }
       saveBtn.disabled = true;
       saveMsgEl.textContent = 'Menyimpan...';
       try {
-        // Mengirim posisi dan statistik pemain ke backend.
         const resp = await fetch('/api/save', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                pos_x: engine.get_pos_x(),
-                pos_y: engine.get_pos_y(),
-                distance_walked: distanceWalked,
-            }),
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pos_x: engine.get_pos_x(),
+            pos_y: engine.get_pos_y(),
+            ...(hasDistance ? {distance_walked: distance} : {}),
+          }),
         });
         if (resp.status === 401) {
           cancelAnimationFrame(animId);
