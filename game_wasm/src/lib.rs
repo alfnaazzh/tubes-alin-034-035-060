@@ -1,4 +1,9 @@
+mod art;
 mod linalg;
+use art::{
+    Sprite, CAT, CAT_WALK, CHEESE, CHEESE_COLORS, MOUSE, MOUSE_BACK, MOUSE_COLORS, PATROL_CAT,
+    WATCH_CAT,
+};
 
 use linalg::{trainer_can_see, Vec2};
 use serde::{Deserialize, Serialize};
@@ -6,6 +11,13 @@ use wasm_bindgen::prelude::*;
 
 const WIDTH: usize = 240;
 const HEIGHT: usize = 160;
+const WORLD_W: usize = MAP[0].len() * 16;
+const WORLD_H: usize = MAP.len() * 16;
+const SPAWN_X: f32 = 32.0;
+const SPAWN_Y: f32 = 112.0;
+const DEATH_FRAMES: u8 = 42;
+const CHEESE_X: f32 = 264.0;
+const CHEESE_Y: f32 = 168.0;
 const BTN_UP: u8 = 1 << 0;
 const BTN_DOWN: u8 = 1 << 1;
 const BTN_LEFT: u8 = 1 << 2;
@@ -32,17 +44,19 @@ const TRAINER2_FOV: f32 = 90.0;
 
 // OPSI 3 - CUSTOM MAP & OBSTACLE
 // 0 = Rumput, 1 = Dinding, 2 = Es, 3 = Wind Zone
-const MAP: [[u8; 15]; 10] = [
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 2, 2, 1, 2, 2, 0, 0, 1, 1, 0, 0, 1],
-    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 1, 0, 0, 3, 3, 3, 3, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 1, 1, 3, 3, 3, 3, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+const MAP: [[u8; 18]; 12] = [
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1],
+    [1, 0, 0, 2, 2, 1, 2, 2, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1],
+    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 1, 0, 0, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 2, 0, 1],
+    [1, 0, 0, 1, 1, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 2, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
 
 #[allow(dead_code)]
@@ -56,6 +70,14 @@ pub struct SaveState {
 #[wasm_bindgen]
 pub struct GameEngine {
     buffer: Vec<u8>,
+    landscape: Vec<u8>,
+    camera_x: usize,
+    camera_y: usize,
+    death_timer: u8,
+    show_vectors: bool,
+    hit_wall: bool,
+    frame: u32,
+    facing: Vec2,
     player_pos: Vec2,
     player_vel: Vec2,
 
@@ -77,7 +99,21 @@ pub struct GameEngine {
 impl GameEngine {
     #[wasm_bindgen(constructor)]
     pub fn new(pos_x: f32, pos_y: f32) -> Self {
+        // PPM biner berisi header ASCII, lalu WORLD_W × WORLD_H piksel RGB.
+        let rgb = &art::LANDSCAPE[art::LANDSCAPE.len() - WORLD_W * WORLD_H * 3..];
+        let mut landscape = Vec::with_capacity(WORLD_W * WORLD_H * 4);
+        for pixel in rgb.chunks_exact(3) {
+            landscape.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+        }
         let mut engine = Self {
+            landscape,
+            camera_x: 0,
+            camera_y: 0,
+            death_timer: 0,
+            hit_wall: false,
+            show_vectors: true,
+            frame: 0,
+            facing: Vec2::new(0.0, 1.0),
             buffer: vec![0; WIDTH * HEIGHT * 4],
             player_pos: Vec2::new(pos_x, pos_y),
             player_vel: Vec2::new(0.0, 0.0),
@@ -95,6 +131,10 @@ impl GameEngine {
             input_mask: 0,
         };
 
+        // Peta lama dapat memiliki lantai di tempat rintangan baru.
+        if !pos_x.is_finite() || !pos_y.is_finite() || engine.hits_wall(pos_x, pos_y) {
+            engine.player_pos = Vec2::new(SPAWN_X, SPAWN_Y);
+        }
         engine.render();
         engine
     }
@@ -136,7 +176,36 @@ impl GameEngine {
         self.tile_at(self.player_pos.x + 8.0, self.player_pos.y + 8.0)
     }
 
+    pub fn set_vectors(&mut self, visible: bool) {
+        self.show_vectors = visible;
+        self.render();
+    }
+
+    pub fn hit_wall_last_step(&self) -> bool {
+        self.hit_wall
+    }
+
+    pub fn cheese_distance(&self) -> f32 {
+        let center = self.player_pos.add(Vec2::new(8.0, 8.0));
+        Vec2::new(CHEESE_X, CHEESE_Y).sub(center).norm()
+    }
+
     pub fn update(&mut self) {
+        self.frame = self.frame.wrapping_add(1);
+        // Tikus membeku dan berkedip sesaat sebelum kembali ke titik awal peta.
+        if self.death_timer > 0 {
+            self.death_timer -= 1;
+            if self.death_timer == 0 {
+                self.player_pos = Vec2::new(SPAWN_X, SPAWN_Y);
+                self.facing = Vec2::new(0.0, 1.0);
+                self.input_mask = 0;
+                self.spotted = false;
+                self.spotted_by_trainer1 = false;
+                self.spotted_by_trainer2 = false;
+            }
+            self.render();
+            return;
+        }
         let mut input = Vec2::new(0.0, 0.0);
 
         if self.input_mask & BTN_UP != 0 {
@@ -173,19 +242,25 @@ impl GameEngine {
         }
 
         // Sliding collision menggunakan proyeksi ortogonal
+        self.hit_wall = false;
         let mut next = self.player_pos.add(self.player_vel);
 
         if self.hits_wall(next.x, self.player_pos.y) {
+            self.hit_wall = true;
             self.player_vel = self.player_vel.slide_along_wall(Vec2::new(1.0, 0.0));
             next.x = self.player_pos.x;
         }
 
         if self.hits_wall(next.x, next.y) {
+            self.hit_wall = true;
             self.player_vel = self.player_vel.slide_along_wall(Vec2::new(0.0, 1.0));
             next.y = self.player_pos.y;
         }
 
         self.player_pos = next;
+        if input.norm() > 0.0 {
+            self.facing = input;
+        }
 
         // OPSI 2 - Pergerakan NPC Trainer pertama
         self.update_trainer_patrol();
@@ -209,6 +284,10 @@ impl GameEngine {
 
         // Status terdeteksi jika salah satu Trainer melihat pemain
         self.spotted = self.spotted_by_trainer1 || self.spotted_by_trainer2;
+        if self.spotted {
+            self.death_timer = DEATH_FRAMES;
+            self.player_vel = Vec2::new(0.0, 0.0);
+        }
 
         self.render();
     }
@@ -240,9 +319,13 @@ impl GameEngine {
 
     // Fungsi pembacaan tile bawaan
     fn tile_at(&self, px: f32, py: f32) -> u8 {
-        let tx = (px.floor() as i32).div_euclid(16).clamp(0, 14) as usize;
+        let tx = (px.floor() as i32)
+            .div_euclid(16)
+            .clamp(0, MAP[0].len() as i32 - 1) as usize;
 
-        let ty = (py.floor() as i32).div_euclid(16).clamp(0, 9) as usize;
+        let ty = (py.floor() as i32)
+            .div_euclid(16)
+            .clamp(0, MAP.len() as i32 - 1) as usize;
 
         MAP[ty][tx]
     }
@@ -267,7 +350,7 @@ impl GameEngine {
     fn draw_rect(&mut self, x: i32, y: i32, w: i32, h: i32, rgba: [u8; 4]) {
         for dy in 0..h {
             for dx in 0..w {
-                let (px, py) = (x + dx, y + dy);
+                let (px, py) = (x + dx - self.camera_x as i32, y + dy - self.camera_y as i32);
 
                 if px >= 0 && px < WIDTH as i32 && py >= 0 && py < HEIGHT as i32 {
                     let idx = ((py as usize) * WIDTH + px as usize) * 4;
@@ -409,214 +492,114 @@ impl GameEngine {
         }
     }
 
-    // Rendering NPC bergaya pixel art
-    fn draw_trainer(&mut self, pos: Vec2, dir: Vec2, spotted: bool, body_color: [u8; 4]) {
-        let x = pos.x as i32;
-        let y = pos.y as i32;
+    fn sprite(&mut self, x: i32, y: i32, rows: &Sprite, palette: &[u32; 10], flip: bool) {
+        for (dy, row) in rows.iter().enumerate() {
+            for (dx, code) in row.iter().copied().enumerate() {
+                if code == b'.' {
+                    continue;
+                }
+                let rgb = palette[(code - b'0') as usize].to_be_bytes();
+                let sx = if flip { 15 - dx as i32 } else { dx as i32 };
+                self.draw_rect(x + sx, y + dy as i32, 1, 1, [rgb[1], rgb[2], rgb[3], 255]);
+            }
+        }
+    }
 
-        // Bayangan
-        self.draw_rect(x + 2, y + 13, 12, 2, [48, 75, 50, 255]);
+    fn shadow(&mut self, x: i32, y: i32) {
+        self.draw_rect(x + 3, y + 14, 10, 1, [111, 143, 97, 255]);
+        self.draw_rect(x + 5, y + 15, 6, 1, [132, 158, 105, 255]);
+    }
 
-        // Badan
-        self.draw_rect(x + 3, y + 2, 10, 12, body_color);
-
-        // Topi
-        self.draw_rect(x + 2, y + 1, 12, 4, body_color);
-
-        // Wajah
-        self.draw_rect(x + 4, y + 5, 8, 4, [255, 218, 165, 255]);
-
-        // Kaki
-        self.draw_rect(x + 4, y + 12, 3, 3, [30, 45, 65, 255]);
-        self.draw_rect(x + 9, y + 12, 3, 3, [30, 45, 65, 255]);
-
-        // Indikator arah hadap
-        let face_x = x + 7 + (dir.x * 4.0) as i32;
-        let face_y = y + 7 + (dir.y * 4.0) as i32;
-
-        self.draw_rect(face_x, face_y, 2, 2, [255, 235, 120, 255]);
-
-        // Panah arah pandangan
-        self.draw_vector(
-            pos.add(Vec2::new(8.0, 8.0)),
-            dir,
-            21.0,
-            [255, 240, 120, 255],
-        );
-
-        // Tanda seru jika pemain terdeteksi
+    fn cat(&mut self, pos: Vec2, dir: Vec2, walking: bool, spotted: bool, palette: &[u32; 10]) {
+        let (x, y) = (pos.x.round() as i32, pos.y.round() as i32);
+        self.shadow(x, y);
+        let bob = i32::from(walking && self.frame / 16 % 2 == 1);
+        let sprite = if walking { &CAT_WALK } else { &CAT };
+        self.sprite(x, y - bob, sprite, palette, dir.x > 0.0);
+        if self.show_vectors {
+            self.draw_vector(
+                pos.add(Vec2::new(8.0, 8.0)).add(dir.scale(7.0)),
+                dir,
+                9.0,
+                [86, 71, 87, 255],
+            );
+        }
         if spotted {
-            self.draw_rect(x + 5, y - 12, 6, 13, [255, 255, 255, 255]);
-
-            self.draw_rect(x + 6, y - 11, 4, 7, [235, 40, 40, 255]);
-
-            self.draw_rect(x + 6, y - 2, 4, 2, [235, 40, 40, 255]);
+            self.draw_rect(x + 5, y - 9, 7, 9, [119, 64, 59, 255]);
+            self.draw_rect(x + 6, y - 8, 5, 7, [255, 245, 214, 255]);
+            self.draw_rect(x + 8, y - 7, 1, 3, [187, 63, 55, 255]);
+            self.draw_rect(x + 8, y - 3, 1, 1, [187, 63, 55, 255]);
         }
     }
 
     fn render(&mut self) {
-        // Rendering MAP dan tekstur setiap jenis tile
-        for ty in 0..10 {
-            for tx in 0..15 {
-                let tile = MAP[ty][tx];
-
-                let px = tx as i32 * 16;
-                let py = ty as i32 * 16;
-
-                let color = match tile {
-                    1 => [45, 90, 55, 255],
-                    2 => [165, 225, 250, 255],
-                    WIND_TILE => [80, 200, 180, 255],
-                    _ => {
-                        if (tx + ty) % 2 == 0 {
-                            [130, 200, 100, 255]
-                        } else {
-                            [125, 195, 95, 255]
-                        }
-                    }
-                };
-
-                self.draw_rect(px, py, 16, 16, color);
-
-                match tile {
-                    // Tekstur dinding
-                    1 => {
-                        self.draw_rect(px, py, 16, 2, [65, 115, 72, 255]);
-
-                        self.draw_rect(px, py, 2, 16, [65, 115, 72, 255]);
-
-                        self.draw_rect(px, py + 14, 16, 2, [30, 65, 40, 255]);
-
-                        self.draw_rect(px + 14, py, 2, 16, [30, 65, 40, 255]);
-                    }
-
-                    // Tekstur lantai es
-                    2 => {
-                        let shine = [225, 248, 255, 255];
-
-                        self.draw_line(px + 3, py + 8, px + 8, py + 3, shine);
-
-                        self.draw_line(px + 9, py + 13, px + 13, py + 9, shine);
-                    }
-
-                    // OPSI 1 - Panah Wind Zone
-                    WIND_TILE => {
-                        let arrow_color = [22, 105, 95, 255];
-
-                        self.draw_rect(px + 3, py + 7, 10, 2, arrow_color);
-
-                        self.draw_rect(px + 9, py + 4, 2, 2, arrow_color);
-
-                        self.draw_rect(px + 11, py + 6, 2, 2, arrow_color);
-
-                        self.draw_rect(px + 11, py + 8, 2, 2, arrow_color);
-
-                        self.draw_rect(px + 9, py + 10, 2, 2, arrow_color);
-                    }
-
-                    // Tekstur rumput
-                    _ => {
-                        let grass = [95, 160, 75, 255];
-
-                        self.draw_rect(px + 4, py + 11, 1, 3, grass);
-
-                        self.draw_rect(px + 5, py + 13, 2, 1, grass);
-
-                        self.draw_rect(px + 12, py + 4, 2, 1, grass);
-                    }
-                }
+        self.camera_x = (self.player_pos.x.round() as i32 + 8 - WIDTH as i32 / 2)
+            .clamp(0, (WORLD_W - WIDTH) as i32) as usize;
+        self.camera_y = (self.player_pos.y.round() as i32 + 8 - HEIGHT as i32 / 2)
+            .clamp(0, (WORLD_H - HEIGHT) as i32) as usize;
+        for (y, row) in self.buffer.chunks_exact_mut(WIDTH * 4).enumerate() {
+            let start = ((self.camera_y + y) * WORLD_W + self.camera_x) * 4;
+            row.copy_from_slice(&self.landscape[start..start + WIDTH * 4]);
+        }
+        self.sprite(
+            CHEESE_X as i32 - 8,
+            CHEESE_Y as i32 - 8,
+            &CHEESE,
+            &CHEESE_COLORS,
+            false,
+        );
+        if self.show_vectors {
+            let patrol_y = PATROL_Y as i32 + 8;
+            for x in ((PATROL_START_X as i32 + 8)..=(PATROL_END_X as i32 + 8)).step_by(5) {
+                self.draw_rect(x, patrol_y, 2, 1, [110, 112, 77, 255]);
             }
+            self.draw_fov(
+                self.trainer_pos,
+                self.trainer_dir,
+                TRAINER_RANGE,
+                TRAINER_FOV,
+                [170, 111, 67, 255],
+            );
+            self.draw_fov(
+                self.trainer2_pos,
+                self.trainer2_dir,
+                TRAINER2_RANGE,
+                TRAINER2_FOV,
+                [143, 108, 151, 255],
+            );
         }
-
-        // Visualisasi jalur patroli NPC pertama
-        let patrol_color = [235, 245, 210, 255];
-        let patrol_y = PATROL_Y as i32 + 8;
-
-        for x in ((PATROL_START_X as i32 + 8)..=(PATROL_END_X as i32 + 8)).step_by(6) {
-            self.draw_rect(x, patrol_y, 3, 1, patrol_color);
+        self.cat(
+            self.trainer_pos,
+            self.trainer_dir,
+            true,
+            self.spotted_by_trainer1,
+            &PATROL_CAT,
+        );
+        self.cat(
+            self.trainer2_pos,
+            self.trainer2_dir,
+            false,
+            self.spotted_by_trainer2,
+            &WATCH_CAT,
+        );
+        let (x, y) = (
+            self.player_pos.x.round() as i32,
+            self.player_pos.y.round() as i32,
+        );
+        if self.death_timer > 0 && (self.death_timer / 5) % 2 == 0 {
+            return;
         }
-
-        self.draw_rect(
-            PATROL_START_X as i32 + 6,
-            PATROL_Y as i32 + 6,
-            4,
-            4,
-            patrol_color,
-        );
-
-        self.draw_rect(
-            PATROL_END_X as i32 + 6,
-            PATROL_Y as i32 + 6,
-            4,
-            4,
-            patrol_color,
-        );
-
-        // OPSI 4 - Visualisasi FOV kedua NPC
-        let trainer1_pos = self.trainer_pos;
-        let trainer1_dir = self.trainer_dir;
-        let trainer2_pos = self.trainer2_pos;
-        let trainer2_dir = self.trainer2_dir;
-
-        self.draw_fov(
-            trainer1_pos,
-            trainer1_dir,
-            TRAINER_RANGE,
-            TRAINER_FOV,
-            [255, 225, 85, 255],
-        );
-
-        self.draw_fov(
-            trainer2_pos,
-            trainer2_dir,
-            TRAINER2_RANGE,
-            TRAINER2_FOV,
-            [190, 100, 245, 255],
-        );
-
-        // Rendering NPC pertama (biru)
-        let spotted1 = self.spotted_by_trainer1;
-
-        self.draw_trainer(trainer1_pos, trainer1_dir, spotted1, [40, 80, 220, 255]);
-
-        // Rendering NPC kedua (ungu)
-        let spotted2 = self.spotted_by_trainer2;
-
-        self.draw_trainer(trainer2_pos, trainer2_dir, spotted2, [145, 55, 210, 255]);
-
-        // Rendering karakter pemain bergaya pixel art
-        let x = self.player_pos.x as i32;
-        let y = self.player_pos.y as i32;
-
-        self.draw_rect(x + 2, y + 13, 12, 2, [48, 75, 50, 255]);
-
-        // Badan pemain
-        self.draw_rect(x + 3, y + 2, 10, 12, [225, 55, 55, 255]);
-
-        // Topi pemain
-        self.draw_rect(x + 2, y + 1, 12, 4, [175, 35, 35, 255]);
-
-        // Wajah pemain
-        self.draw_rect(x + 4, y + 5, 8, 4, [255, 218, 165, 255]);
-
-        // Mata
-        self.draw_rect(x + 5, y + 6, 1, 1, [40, 35, 35, 255]);
-
-        self.draw_rect(x + 10, y + 6, 1, 1, [40, 35, 35, 255]);
-
-        // Kaki pemain
-        self.draw_rect(x + 4, y + 12, 3, 3, [45, 45, 60, 255]);
-
-        self.draw_rect(x + 9, y + 12, 3, 3, [45, 45, 60, 255]);
-
-        // OPSI 4 - Panah vektor kecepatan pemain
-        let velocity = self.player_vel;
-
-        self.draw_vector(
-            Vec2::new(self.player_pos.x + 8.0, self.player_pos.y + 8.0),
-            velocity,
-            12.0,
-            [255, 255, 255, 255],
-        );
+        self.shadow(x, y);
+        let bob = i32::from(self.player_vel.norm() > 0.05 && self.frame / 8 % 2 == 1);
+        let rows = if self.facing.y < 0.0 {
+            &MOUSE_BACK
+        } else {
+            &MOUSE
+        };
+        self.sprite(x, y - bob, rows, &MOUSE_COLORS, self.facing.x < 0.0);
+        if self.show_vectors {
+            let origin = self.player_pos.add(Vec2::new(8.0, 8.0));
+            self.draw_vector(origin, self.player_vel, 12.0, [47, 89, 77, 255]);
+        }
     }
 }
