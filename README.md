@@ -3,11 +3,6 @@
 > **Explore the garden. Dodge the cats. Find the cheese.**  
 > Petualangan pixel art yang menghidupkan konsep Aljabar Linear melalui permainan interaktif.
 
-![Rust](https://img.shields.io/badge/Rust-Game%20Engine-orange?logo=rust)
-![WebAssembly](https://img.shields.io/badge/WebAssembly-WASM-654FF0?logo=webassembly)
-![Axum](https://img.shields.io/badge/Axum-Backend-333333)
-![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite)
-![Pixel Art](https://img.shields.io/badge/Style-Pixel%20Art-65854C)
 
 ## Tentang Proyek
 
@@ -78,8 +73,8 @@ Rumus utama:
 - Dot product: $u \cdot v = u_xv_x + u_yv_y$
 - Norma: $\|v\| = \sqrt{v_x^2+v_y^2}$
 - Normalisasi: $\hat{v}=v/\|v\|$; gunakan vektor nol jika norma kurang dari $10^{-6}$.
-- Proyeksi: $\operatorname{proj}_a(v)=\frac{v\cdot a}{a\cdot a}a$; guard penyebut kurang dari $10^{-12}$.
-- Sliding: $v_{slide}=v-\operatorname{proj}_n(v)$.
+- Proyeksi: $\mathrm{proj}_a(v)=\frac{v\cdot a}{a\cdot a}a$
+- Sliding: $v_{\mathrm{slide}}=v-\mathrm{proj}_n(v)$
 
 ## Tantangan Modifikasi Vektor
 
