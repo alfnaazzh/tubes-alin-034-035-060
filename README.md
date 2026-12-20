@@ -4,6 +4,21 @@
 > Petualangan pixel art yang menghidupkan konsep Aljabar Linear melalui permainan interaktif.
 
 
+## Langsung bermain
+
+Ekstrak semua isi ZIP ke satu folder yang bisa ditulisi. Pilih salah satu mode.
+
+- **Windows 10/11 x64 dengan SQLite** — Klik dua kali `Vector-Valley.exe`. Browser akan terbuka. Jika perlu, buka alamat yang tercetak di terminal. Masuk dengan akun sebelumnya atau isi nama baru dan kata sandi khusus game untuk membuat akun. Klik **Simpan ke SQLite** sebelum keluar. Biarkan terminal terbuka selama bermain. Tutup dengan Ctrl+C.
+- **Main langsung di browser** — Buka `Main-Offline.html` di Chrome atau Edge. Klik **Simpan di browser** untuk menyimpan progres pada browser, profil dan lokasi file yang sama. Mode ini memiliki satu slot lokal terpisah dari akun SQLite.
+
+Kedua mode memakai WASM yang sudah dikompilasi. Untuk menguji database tugas, gunakan mode SQLite. Aset dan server saling membutuhkan, jadi pertahankan susunan folder.
+
+### Jika mengedit kode
+
+- Setelah mengubah Rust di `game_wasm`, jalankan `wasm-pack build --target web --out-dir ../public/pkg` dari folder tersebut.
+- Untuk menjalankan kode server terbaru, gunakan `cargo run --locked` di `server`. Untuk memperbarui EXE di Windows, hentikan game, jalankan `cargo build --release --locked` di `server` dan salin `target/release/server.exe` menjadi `Vector-Valley.exe` di folder utama.
+- Setelah mengubah tampilan atau WASM, jalankan `python scripts/offline.py` dari folder utama untuk memperbarui HTML mandiri.
+
 ## Tentang Proyek
 
 Vector Valley — Garden Adventure merupakan pengembangan starter kit praktikum Aljabar Linear Bab 3 menjadi game petualangan bertema kebun. Pemain mengendalikan seekor tikus untuk mencari keju, melewati lantai es dan zona angin, serta menghindari dua kucing penjaga. Game menggabungkan matematika vektor Euclidean, rendering pixel art bergaya GBA, WebAssembly, dan penyimpanan progres berbasis SQLite.
@@ -16,6 +31,22 @@ Vector Valley — Garden Adventure merupakan pengembangan starter kit praktikum 
 | Program studi | D4 Teknik Informatika, Politeknik Negeri Bandung |
 | Starter kit | [kyeiki/25ti2103-alin](https://github.com/kyeiki/25ti2103-alin) |
 | Penyusun starter kit | Muhammad Rizqi Sholahuddin |
+
+## Level 1 — The Forbidden Garden
+
+Ambil keju, lanjutkan atau lewati komik, lalu dekati portal dan tekan **E**. Cari empat kristal, pedang dan perisai. Di papan sebelah timur kolam, tekan **E** untuk membangun jembatan. Ambil pelontar, usir dua kucing dan masuk portal terakhir dengan **E**. Spasi untuk menebas, Q untuk melontar, Shift untuk berlindung dan Esc untuk jeda. Tombol V menampilkan vektor. Gunakan **Simpan ke SQLite** sebelum keluar.
+
+| Konsep | Implementasi dan cara memeriksa |
+|---|---|
+| Posisi, norm dan kecepatan | Di `garden.rs`, `State::tick` menghitung p baru = p + v. Arah (1,1) dibagi √2 sebelum dikali laju 0,076 tile per tick. Bandingkan norm saat bergerak lurus dan diagonal di tanah biasa. |
+| Pandangan dan penghalang | `Cat::tick` memakai `trainer_can_see` dari `linalg.rs`. Hasil dot dua arah satuan harus mencapai cos(FOV/2). Fungsi `clear` menguji jalur melalui semak dan dinding. |
+| Proyeksi | `slide` memakai `slide_along_wall`. Saat v = (2,3) dan n = (1,0), hasil v − ((v·n)/(n·n))n adalah (0,3). Coba tekan dua tombol arah ke pagar. |
+| Pusaran | `current` menormalkan selisih posisi terhadap (15,7) menjadi u. Arah putaran (−uy,ux) dipadukan dengan tarikan −u. Dorongan lebih kecil dari laju jalan. Uji dengan bergerak ke luar kolam. |
+| Kamera | Di `public/garden-art.js`, `project` memetakan selisih terhadap kamera ke (120 + 16dx − 3dy, 80 + 12dy). Tabrakan tetap dihitung dalam tile. |
+| Basis dan span | Di `basis.rs`, kolom a,b merentang seluruh bidang jika nilai absolut ax·by − ay·bx melebihi 10⁻⁶. A dan B segaris sehingga hanya merentang garis. |
+| Aturan Cramer | `coordinates_in_basis` membagi det(t,b) dan det(a,t) dengan det(a,b). Untuk t = (4,2), det(C,D) = −2. Maka 3C + D = t. Menukar kolom menjadi D,C memberi koordinat (1,3). Coba keduanya lewat `Garden::unlock`. |
+
+Jalankan `cargo test --locked` di `game_wasm` dan `server`. Uji `entrance_to_exit` memainkan satu rute hingga tamat. Server memeriksa skema sebelum menjalankan migrasi 02 dan 03. Kolom `garden` menyimpan fase cerita dan keadaan dunia, termasuk checkpoint dan inventori. Simpan, restart server, lalu login ulang untuk memeriksa hasilnya.
 
 ## Fitur Gameplay & Desain
 
@@ -191,7 +222,7 @@ cd ../server
 cargo run
 ```
 
-Buka **[http://localhost:3000](http://localhost:3000)**, login menggunakan akun uji, dan mulai bermain. Untuk menghentikan server, tekan `Ctrl+C`.
+Buka **[http://127.0.0.1:3000](http://127.0.0.1:3000)**, login menggunakan akun uji, dan mulai bermain. Untuk menghentikan server, tekan `Ctrl+C`.
 
 ## Penyimpanan Progres
 
@@ -207,7 +238,7 @@ Frontend menggunakan `/api/login` dan `/api/save` untuk memuat dan menyimpan pos
 | Gameplay | Sliding, es, angin, patroli, visualisasi dan respawn bekerja |
 | Persistensi | Posisi dan statistik kembali setelah save, restart dan login ulang |
 
-Log server yang tersedia menunjukkan kompilasi berhasil dan server aktif pada `http://localhost:3000`. Kode `STATUS_CONTROL_C_EXIT` setelah `Ctrl+C` menunjukkan penghentian proses secara manual, bukan kegagalan kompilasi. Jalankan kembali seluruh pengujian pada versi terintegrasi sebelum pengumpulan.
+Log server yang tersedia menunjukkan kompilasi berhasil dan server aktif pada `http://127.0.0.1:3000`. Kode `STATUS_CONTROL_C_EXIT` setelah `Ctrl+C` menunjukkan penghentian proses secara manual, bukan kegagalan kompilasi. Jalankan kembali seluruh pengujian pada versi terintegrasi sebelum pengumpulan.
 
 ## Tim Pengembang — B7 Konco Konco Adudu
 

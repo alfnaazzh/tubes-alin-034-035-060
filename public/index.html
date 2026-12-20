@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Starter Kit - Vector Valley</title>
+  <title>Vector Valley</title>
   <style>
     * { box-sizing: border-box; user-select: none; }
     input { user-select: text; }
@@ -24,15 +24,45 @@
     #login-form input, #login-form button { width: 240px; padding: 9px; border-radius: 4px; border: none; font-family: monospace; }
     #login-error { color: #f7768e; font-size: 12px; max-width: 280px; text-align: center; min-height: 16px; }
     #save-msg { color: #9ece6a; font-size: 12px; }
+    [hidden] { display:none!important }
+    #login-box { z-index: 15 }
+    .screen {position:relative}
+    #gba {width:min(100%, 720px, calc((100dvh - 126px)*1.5)); height:auto; flex-shrink:0}
+    #hud {min-height:16px;margin:6px 0 0}
+    #bar {display:flex;gap:5px;justify-content:center;margin-top:5px}
+    #bar button,dialog button,dialog input,dialog select {background:#353b55;color:#f8f6e8;border:1px solid #616d91;font:13px monospace;padding:6px 9px;border-radius:5px;touch-action:none}
+    #bar button[aria-pressed=true],dialog button[type=submit] {background:#b9d393;color:#213639}
+    button {cursor:pointer} button:disabled {opacity:.5}
+    dialog {background:#24283b;color:#eee;border:2px solid #93be88;border-radius:9px;max-width:min(96vw,394px);max-height:95dvh;overflow:auto;text-align:center;font:13px monospace;touch-action:pan-y}
+    dialog::backdrop {background:#141c2db3}
+    dialog input {width:75px} dialog select {width:125px}
+    dialog svg {width:100%;max-height:32dvh;background:#1a1b26}
+    dialog p,details {margin:8px auto}
+    summary {cursor:pointer;color:#bcd9ff}
+    #actions button {min-width:40px}
+    @media (pointer:coarse),(max-width:620px){
+      .controls {display:flex;justify-content:center;height:auto;padding:4px}
+      .dpad {grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,35px)}
+      #gba {width:min(100%,calc((100dvh - 273px)*1.5))}
+      #status,#hud {font-size:10px!important}
+      .topbar-right {flex-wrap:wrap;justify-content:end}
+      #bar button {font-size:11px;padding:6px}
+      #bar {flex-wrap:wrap}
+    }
+    @media (max-height:480px) and (orientation:landscape){
+      .controls {position:absolute;bottom:0;left:0;background:transparent}
+      #gba {width:min(65vw,calc((100dvh - 115px)*1.5))}
+      .dpad {grid-template-columns:repeat(3,32px);grid-template-rows:repeat(3,32px)}
+    }
   </style>
 </head>
 <body>
   <div id="login-box">
-    <h3>Vector Valley (SQLite Starter)</h3>
+    <h3>Vector Valley</h3>
     <form id="login-form">
       <input id="uname" placeholder="Nama pengguna / NIM" autocomplete="username" required />
-      <input id="upass" type="password" placeholder="Kata sandi akun uji" autocomplete="current-password" required />
-      <button id="btn-go" type="submit" style="background:#7aa2f7;color:#1a1b26;font-weight:bold;cursor:pointer;">Login dan Muat Progres</button>
+      <input id="upass" type="password" placeholder="Kata sandi game" autocomplete="current-password" required />
+      <button id="btn-go" type="submit" style="background:#7aa2f7;color:#1a1b26;font-weight:bold;cursor:pointer;">Masuk / Daftar</button>
     </form>
     <p id="login-error"></p>
   </div>
@@ -47,7 +77,24 @@
   <div class="screen">
     <canvas id="gba" width="240" height="160"></canvas>
     <p id="hud" style="font-size:12px;color:#a9b1d6;text-align:center;">Login untuk mulai bermain.</p>
+    <div id="bar">
+      <span id="buttons"><button id="vectors">↗ Vektor</button> <button id="pause">Ⅱ Jeda</button></span>
+      <span id="film" hidden><button id="next">Lanjut</button> <button id="skip">Lewati</button></span>
+      <button id="interact" hidden>E</button>
+      <span id="actions" hidden><button data-bit="16">Spasi</button> <button data-bit="32">Q</button> <button data-bit="64">Shift</button></span>
+    </div>
   </div>
+  <dialog id="puzzle">
+    <form id="bridge-form">
+      <strong>Vector Bridge · Target (4, 2)</strong>
+      <p><select aria-label="Kolom pertama" id="col1"></select> <select aria-label="Kolom kedua" id="col2"></select></p>
+      <label>c₁ <input id="c1" type="number" step="any" required></label>
+      <label>c₂ <input id="c2" type="number" step="any" required></label>
+      <p id="det"></p><svg viewBox="0 0 340 196" id="plot" aria-label="Kombinasi vektor dan target"></svg>
+      <p id="result"></p><details id="help-math"><summary>Petunjuk Cramer</summary><p id="clue"></p></details>
+      <button type="button" id="close-puzzle">Kembali</button> <button id="unlock" type="submit">Buka</button>
+    </form>
+  </dialog>
   <div class="controls">
     <div class="dpad">
       <div></div><button class="btn" data-bit="1" type="button">▲</button><div></div>
@@ -57,6 +104,10 @@
   </div>
 
   <script type="module">
+    import {adventure} from './garden.js';
+    let level;
+    const puzzle=document.getElementById('puzzle');
+    document.getElementById('close-puzzle').onclick=()=>puzzle.close();
     const loginForm = document.getElementById('login-form');
     const loginBox = document.getElementById('login-box');
     const loginErr = document.getElementById('login-error');
@@ -70,11 +121,11 @@
 
     let engine = null;
     let animId = null;
-    let mask = 0;
-    let distance = 0;
-    let hasDistance = false;
+    let mask = 0, taps = 0;
+
 
     const keys = {
+      Space:16, KeyQ:32, ShiftLeft:64, ShiftRight:64,
       ArrowUp: 1, KeyW: 1,
       ArrowDown: 2, KeyS: 2,
       ArrowLeft: 4, KeyA: 4,
@@ -82,10 +133,13 @@
     };
 
     window.addEventListener('keydown', (e) => {
-      if (!engine) return;
+      if (!engine || !level || puzzle.open) return;
+      level.key(e);
+      if(e.repeat && !mask) return;
       if (keys[e.code]) {
         e.preventDefault();
         mask |= keys[e.code];
+        if(!e.repeat) taps |= keys[e.code] & 48;
       }
     });
     window.addEventListener('keyup', (e) => {
@@ -94,7 +148,7 @@
       }
     });
     window.addEventListener('blur', () => {
-      mask = 0;
+      mask = taps = 0;
     });
 
     document.querySelectorAll('[data-bit]').forEach((btn) => {
@@ -102,7 +156,9 @@
       const release = () => { mask &= ~bit; };
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        btn.setPointerCapture(e.pointerId);
         mask |= bit;
+        taps |= bit & 48;
       });
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
@@ -141,41 +197,24 @@
 
         const wasm = await wasmMod.default();
         engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
-        hasDistance = Number.isFinite(data.distance_walked);
-        distance = hasDistance ? data.distance_walked : 0;
-        const userId = data.user_id;
         upassInput.value = '';
         saveMsgEl.textContent = '';
 
         loginBox.style.display = 'none';
         saveBtn.disabled = false;
-        statusEl.textContent = `ID pengguna: ${userId}`;
-
         const ctx = document.getElementById('gba').getContext('2d');
-
-        function loop() {
+        level=adventure(wasmMod,wasm,engine,ctx,data,()=>{mask=taps=0});
+        let last=0, elapsed=0;
+        function loop(now) {
           try {
-            // Engine Kebun memiliki cheese_distance dan mekanisme respawn.
-            const hasRespawn = typeof engine.cheese_distance === 'function'
-              && typeof engine.is_spotted === 'function';
-            const deadBefore = hasRespawn && engine.is_spotted();
-            const x = engine.get_pos_x(), y = engine.get_pos_y();
-            engine.set_input(mask);
-            engine.update();
-            const isRespawn = deadBefore && !engine.is_spotted();
-            if (!isRespawn) {
-              const frameDistance = Math.hypot(engine.get_pos_x() - x, engine.get_pos_y() - y);
-              if (Number.isFinite(frameDistance)) distance += frameDistance;
+            elapsed+=last?Math.min(100,now-last):0;
+            last=now;
+            while(elapsed>=1000/60){
+              level.step(mask | taps);
+              taps = 0;
+              elapsed-=1000/60;
             }
-            const px = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), 240 * 160 * 4);
-            ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
-            const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
-            statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText}`
-              + (hasDistance ? ` | Jarak: ${distance.toFixed(2)} px` : '');
-            hudEl.style.color = engine.is_spotted() ? '#f7768e' : '#a9b1d6';
-            hudEl.textContent = engine.is_spotted()
-              ? '⚠️ TERDETEKSI OLEH TRAINER! (Bab 3.2, hasil kali titik)'
-              : 'Gerak: WASD atau tombol panah | Lantai es: inersia | Dinding: proyeksi (Bab 3.3)';
+            level.paint();
             animId = requestAnimationFrame(loop);
           } catch (err) {
             hudEl.style.color = '#f7768e';
@@ -201,24 +240,17 @@
         saveMsgEl.textContent = 'Tunggu tikus kembali ke awal.';
         return;
       }
-      if (!hasDistance) {
-        saveMsgEl.textContent = 'Statistik jarak tidak tersedia. Silakan login ulang.';
-        return;
-      }
       saveBtn.disabled = true;
       saveMsgEl.textContent = 'Menyimpan...';
       try {
         const resp = await fetch('/api/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            pos_x: engine.get_pos_x(),
-            pos_y: engine.get_pos_y(),
-            ...(hasDistance ? {distance_walked: distance} : {}),
-          }),
+          body: JSON.stringify(level.payload()),
         });
         if (resp.status === 401) {
           cancelAnimationFrame(animId);
+          level.dispose();
           engine = null;
           mask = 0;
           loginBox.style.display = '';

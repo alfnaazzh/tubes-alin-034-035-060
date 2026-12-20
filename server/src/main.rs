@@ -50,6 +50,7 @@ struct AuthRes {
     pos_x: f32,
     pos_y: f32,
     distance_walked: f64,
+    garden: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -62,6 +63,7 @@ struct SaveReq {
     pos_x: f32,
     pos_y: f32,
     distance_walked: f64,
+    garden: Option<String>,
 }
 
 fn api_error(status: StatusCode, message: &str) -> ApiError {
@@ -142,6 +144,14 @@ fn migrate_stats(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.execute_batch(include_str!("../../migrations/02_add_stats.sql"))?;
     }
 
+    let installed = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('player_saves') WHERE name='garden')",
+        [],
+        |r| r.get::<_, bool>(0),
+    )?;
+    if !installed {
+        tx.execute_batch(include_str!("../../migrations/03_garden.sql"))?;
+    }
     // Menyelesaikan transaksi.
     tx.commit()?;
 
@@ -156,6 +166,14 @@ fn migrate_stats(conn: &mut Connection) -> rusqlite::Result<()> {
 }
 
 fn resolve_paths() -> (PathBuf, PathBuf) {
+    // Paket Windows boleh dibuka dari direktori kerja mana pun.
+    if let Ok(executable) = std::env::current_exe() {
+        if let Some(root) = executable.parent() {
+            if root.join("public/index.html").is_file() && root.join("server").is_dir() {
+                return (root.join("server/game.db"), root.join("public"));
+            }
+        }
+    }
     if Path::new("../public").is_dir() {
         (PathBuf::from("game.db"), PathBuf::from("../public"))
     } else {
@@ -185,10 +203,24 @@ async fn main() {
         .nest_service("/", ServeDir::new(&public_dir))
         .with_state(state);
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    // Gunakan port lokal lain jika port 3000 sedang dipakai.
+    let listener = match tokio::net::TcpListener::bind("127.0.0.1:3000").await {
+        Ok(socket) => socket,
+        Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+            tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap()
+        }
+        Err(error) => panic!("Gagal membuka server lokal: {error}"),
+    };
+    let url = format!("http://{}/", listener.local_addr().unwrap());
     println!("Database SQLite: {}", db_path.display());
     println!("Folder statis: {}", public_dir.display());
-    println!("Server berjalan di http://localhost:3000");
+    println!("Vector Valley  |  {url}");
+    println!("Biarkan jendela ini terbuka selama bermain. Tekan Ctrl+C untuk berhenti.");
+    #[cfg(target_os = "windows")]
+    if !std::env::args().any(|arg| arg == "--no-browser") {
+        // Buka URL melalui aplikasi bawaan Windows.
+        let _ = std::process::Command::new("explorer.exe").arg(&url).spawn();
+    }
     axum::serve(listener, app).await.unwrap();
 }
 
@@ -251,13 +283,13 @@ fn authenticate(db: &Mutex<Connection>, req: AuthReq) -> Result<AuthRes, ApiErro
     .map_err(internal_error)?;
 
     // Membaca posisi dan statistik yang tersimpan.
-    let (pos_x, pos_y, distance_walked) = conn
+    let (pos_x, pos_y, distance_walked, garden) = conn
         .query_row(
-            "SELECT pos_x, pos_y, distance_walked
+            "SELECT pos_x, pos_y, distance_walked, garden
             FROM player_saves
             WHERE user_id = ?1",
             [user_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .map_err(internal_error)?;
 
@@ -267,6 +299,7 @@ fn authenticate(db: &Mutex<Connection>, req: AuthReq) -> Result<AuthRes, ApiErro
         pos_x,
         pos_y,
         distance_walked,
+        garden,
     })
 }
 
@@ -345,6 +378,9 @@ async fn save_progress(
             })?
     };
 
+    if req.garden.as_ref().is_some_and(|g| g.len() > 16384) {
+        return Err(api_error(StatusCode::BAD_REQUEST, "Progres terlalu besar."));
+    }
     // Validasi statistik jarak tempuh pemain.
     if !req.distance_walked.is_finite() || req.distance_walked < 0.0 {
         return Err(api_error(
@@ -362,9 +398,16 @@ async fn save_progress(
         SET pos_x = ?1,
             pos_y = ?2,
             distance_walked = ?3,
+            garden = COALESCE(?5, garden),
             updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?4",
-            params![req.pos_x, req.pos_y, req.distance_walked, user_id],
+            params![
+                req.pos_x,
+                req.pos_y,
+                req.distance_walked,
+                user_id,
+                req.garden
+            ],
         )
         .map_err(internal_error)?;
     if affected == 0 {
@@ -374,4 +417,32 @@ async fn save_progress(
         ));
     }
     Ok("OK")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn garden_migration_preserves_existing_saves() -> rusqlite::Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        db.execute_batch(include_str!("../../migrations/01_init.sql"))?;
+        db.execute_batch(
+            "INSERT INTO users(id,username,password_hash) VALUES(1,'test','test');
+            INSERT INTO player_saves(user_id,pos_x,pos_y) VALUES(1,41,122);",
+        )?;
+        migrate_stats(&mut db)?;
+        db.execute(
+            "UPDATE player_saves SET distance_walked=12.5, garden=?1",
+            [r#"{"phase":"portal"}"#],
+        )?;
+        migrate_stats(&mut db)?;
+        let row: (f64, f64, f64, String) = db.query_row(
+            "SELECT pos_x,pos_y,distance_walked,garden FROM player_saves WHERE user_id=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )?;
+        assert_eq!(row, (41., 122., 12.5, r#"{"phase":"portal"}"#.to_string()));
+        Ok(())
+    }
 }

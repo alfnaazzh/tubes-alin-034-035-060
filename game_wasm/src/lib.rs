@@ -1,4 +1,6 @@
 mod art;
+mod basis;
+mod garden;
 mod linalg;
 use art::{
     Sprite, CAT, CAT_WALK, CHEESE, CHEESE_COLORS, MOUSE, MOUSE_BACK, MOUSE_COLORS, PATROL_CAT,
@@ -75,6 +77,7 @@ pub struct GameEngine {
     camera_y: usize,
     death_timer: u8,
     show_vectors: bool,
+    portal: bool,
     hit_wall: bool,
     frame: u32,
     facing: Vec2,
@@ -112,6 +115,7 @@ impl GameEngine {
             death_timer: 0,
             hit_wall: false,
             show_vectors: true,
+            portal: false,
             frame: 0,
             facing: Vec2::new(0.0, 1.0),
             buffer: vec![0; WIDTH * HEIGHT * 4],
@@ -183,6 +187,17 @@ impl GameEngine {
 
     pub fn hit_wall_last_step(&self) -> bool {
         self.hit_wall
+    }
+
+    pub fn open_portal(&mut self) {
+        self.portal = true;
+        self.render();
+    }
+    pub fn portal_x(&self) -> i32 {
+        232 - self.camera_x as i32
+    }
+    pub fn portal_y(&self) -> i32 {
+        152 - self.camera_y as i32
     }
 
     pub fn cheese_distance(&self) -> f32 {
@@ -282,6 +297,8 @@ impl GameEngine {
             TRAINER2_FOV,
         );
 
+        self.spotted_by_trainer1 &= self.clear_path(self.trainer_pos);
+        self.spotted_by_trainer2 &= self.clear_path(self.trainer2_pos);
         // Status terdeteksi jika salah satu Trainer melihat pemain
         self.spotted = self.spotted_by_trainer1 || self.spotted_by_trainer2;
         if self.spotted {
@@ -328,6 +345,15 @@ impl GameEngine {
             .clamp(0, MAP.len() as i32 - 1) as usize;
 
         MAP[ty][tx]
+    }
+
+    fn clear_path(&self, start: Vec2) -> bool {
+        let delta = self.player_pos.sub(start);
+        let steps = delta.norm().ceil() as usize;
+        (1..steps).all(|i| {
+            let p = start.add(delta.scale(i as f32 / steps as f32));
+            !self.is_solid(p.x + 8.0, p.y + 8.0)
+        })
     }
 
     fn is_solid(&self, px: f32, py: f32) -> bool {
@@ -541,13 +567,15 @@ impl GameEngine {
             let start = ((self.camera_y + y) * WORLD_W + self.camera_x) * 4;
             row.copy_from_slice(&self.landscape[start..start + WIDTH * 4]);
         }
-        self.sprite(
-            CHEESE_X as i32 - 8,
-            CHEESE_Y as i32 - 8,
-            &CHEESE,
-            &CHEESE_COLORS,
-            false,
-        );
+        if !self.portal {
+            self.sprite(
+                CHEESE_X as i32 - 8,
+                CHEESE_Y as i32 - 8,
+                &CHEESE,
+                &CHEESE_COLORS,
+                false,
+            );
+        }
         if self.show_vectors {
             let patrol_y = PATROL_Y as i32 + 8;
             for x in ((PATROL_START_X as i32 + 8)..=(PATROL_END_X as i32 + 8)).step_by(5) {
@@ -601,5 +629,38 @@ impl GameEngine {
             let origin = self.player_pos.add(Vec2::new(8.0, 8.0));
             self.draw_vector(origin, self.player_vel, 12.0, [47, 89, 77, 255]);
         }
+    }
+}
+
+#[cfg(test)]
+mod prologue_tests {
+    use super::*;
+
+    #[test]
+    fn cheese_is_reachable_and_portal_is_persistent() {
+        let mut e = GameEngine::new(SPAWN_X, SPAWN_Y);
+        for (mask, count) in [(BTN_DOWN, 32), (BTN_RIGHT, 149)] {
+            e.set_input(mask);
+            for _ in 0..count {
+                e.update();
+                assert!(!e.is_spotted());
+            }
+        }
+        assert!(e.cheese_distance() < 9.0);
+        e.open_portal();
+        e.update();
+        assert!(e.portal);
+    }
+
+    #[test]
+    fn caught_mouse_returns_to_spawn() {
+        let mut e = GameEngine::new(TRAINER2_X, TRAINER2_Y + 16.);
+        e.update();
+        assert!(e.is_spotted());
+        for _ in 0..DEATH_FRAMES {
+            e.update();
+        }
+        assert!(!e.is_spotted());
+        assert_eq!(e.player_pos, Vec2::new(SPAWN_X, SPAWN_Y));
     }
 }
